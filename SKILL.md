@@ -1,69 +1,69 @@
 ---
 name: ros2-car-pick
-description: Minimal cross-platform control skill for the ROS2 suction-arm car simulator (atomic observe, move, drive, pump, and stop commands).
+description: ROS2 吸盘机械臂小车仿真器的最小跨平台控制技能（提供观测、移动机械臂、底盘行驶、气泵开关与急停等原子指令）。
 ---
 
-# Suction-Arm Car Control (Minimal Benchmark Skill)
+# 吸盘机械臂小车控制（最小基准测试技能）
 
-This skill provides only low-level observation and actuation primitives for the ROS2 suction-arm car simulator (`ros2car_sim`). All perception, estimation, planning, and verification are performed by you directly from camera images and sensor outputs.
+本技能仅为 ROS2 吸盘机械臂小车仿真器（`ros2car_sim`）提供底层观测与执行原语。所有视觉感知、状态估计、路径规划与结果验证均由你直接根据相机图像和传感器输出自主完成。
 
-## 1. Robot Physics & Coordinate Reference
+## 1. 机器人物理特性与坐标系参考
 
-- **Camera**: Front-mounted camera tilted downward by ~30°, outputting `640×480` first-person RGB images (`PNG`).
-- **Arm Coordinate Frame** (`move <x> <y> <z>`):
-  - `+X`: forward, valid range `150` to `300` (front-center workspace sweet spot is around `X ≈ 250, Y ≈ 0`).
-  - `+Y`: left, valid range `-40` to `40`.
-  - `+Z`: up, valid range `0` to `140` (approximately `1.6 mm` per unit).
-- **Chassis Motion** (`drive <lin|ang|arc> ...`):
-  - `lin > 0` drives forward, `lin < 0` drives backward (`|lin| <= 0.25` m/s).
-  - `ang > 0` turns left (CCW), `ang < 0` turns right (CW) (`|ang| <= 1.2` rad/s).
-  - Each pulse duration `dur` must be within `0.05` to `1.5` seconds.
-- **No Vacuum Sensor**:
-  - The suction cup has **no vacuum / contact-seal sensor**.
-  - `pump on` and `pump off` only toggle the pump switch and never tell you whether an object is attached.
-  - To verify whether a block was lifted or released stably, lift/reposition and call `observe` to visually inspect the saved image.
-- **Simulator Endpoint**:
-  - Defaults to environment variable `ROS2CAR_SIM_URL` (fallback `http://127.0.0.1:8765`).
-  - Pass `--url <URL>` to any command to override the endpoint.
+- **相机**：前置俯视相机（向下倾斜约 30°），输出 `640×480` 第一视角 RGB 图像（`PNG`）。
+- **机械臂坐标系**（`move <x> <y> <z>`）：
+  - `+X`：前向，有效范围 `150` 至 `300`（正前方工作区最佳位置约为 `X ≈ 250, Y ≈ 0`）。
+  - `+Y`：左向，有效范围 `-40` 至 `40`。
+  - `+Z`：向上，有效范围 `0` 至 `140`（每单位约 `1.6 mm`）。
+- **底盘运动**（`drive <lin|ang|arc> ...`）：
+  - `lin > 0` 前进，`lin < 0` 后退（`|lin| <= 0.25` m/s）。
+  - `ang > 0` 左转（逆时针），`ang < 0` 右转（顺时针）（`|ang| <= 1.2` rad/s）。
+  - 单次脉冲持续时间 `dur` 必须在 `0.05` 至 `1.5` 秒之间。
+- **无真空吸附传感器**：
+  - 吸盘**没有真空度 / 接触密封传感器**。
+  - `pump on` 和 `pump off` 仅控制气泵开关，绝不会返回是否已吸住物体。
+  - 若需确认木块是否已被稳固吸起或释放，请抬升/调整位置后调用 `observe` 并直接查看保存的图像。
+- **仿真器地址**：
+  - 默认读取环境变量 `ROS2CAR_SIM_URL`（未设置时回退为 `http://127.0.0.1:8765`）。
+  - 任意子命令均可通过 `--url <URL>` 覆盖默认地址。
 
-## 2. Atomic Command Interface
+## 2. 原子命令接口
 
-Run with `python` (or `python3`) from this skill directory (pure Python 3.9+ standard library; works identically on Windows, macOS, and Linux):
+在本技能目录下使用 `python`（或 `python3`）运行（仅依赖 Python 3.9+ 标准库，在 Windows、macOS 和 Linux 上行为一致）：
 
-| Command | Arguments & Bounds | Returns (JSON) |
+| 命令 | 参数与合法范围 | 返回字段（JSON） |
 | :--- | :--- | :--- |
-| `health` | *(none)* | `ok`, `online`, `url` |
-| `observe` | `[--out PATH]` (default `./sim_frames/obs_<seq>.png`) | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `stalled` |
-| `move` | `<x> <y> <z>` (`X∈[150,300], Y∈[-40,40], Z∈[0,140]`) | `ok`, `arrived`, `stalled`, `arm_xyz` |
-| `drive` | `lin\|ang <val> <dur>` or `arc <lin> <ang> <dur>` | `ok`, `ultrasonic_m`, `sim_time_s` |
-| `pump` | `on` or `off` | `ok`, `pump_on` |
-| `stop` | *(none)* — zero chassis speed, pump off, arm to `(250, 0, 110)` | `ok` |
+| `health` | *（无参数）* | `ok`, `online`, `url` |
+| `observe` | `[--out PATH]`（默认 `./sim_frames/obs_<seq>.png`） | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `stalled` |
+| `move` | `<x> <y> <z>`（`X∈[150,300], Y∈[-40,40], Z∈[0,140]`） | `ok`, `arrived`, `stalled`, `arm_xyz` |
+| `drive` | `lin\|ang <val> <dur>` 或 `arc <lin> <ang> <dur>` | `ok`, `ultrasonic_m`, `sim_time_s` |
+| `pump` | `on` 或 `off` | `ok`, `pump_on` |
+| `stop` | *（无参数）* — 底盘归零、关闭气泵、机械臂复位至 `(250, 0, 110)` | `ok` |
 
-### Command Examples
+### 命令示例
 
 ```bash
-# Check simulator status
+# 检查仿真器在线状态
 python scripts/car_ctl.py health
 
-# Capture first-person 640x480 PNG and sensor telemetry
+# 采集第一视角 640x480 PNG 图像与合规传感器遥测
 python scripts/car_ctl.py observe
 
-# Move suction arm (negative coordinates work directly)
+# 移动吸盘机械臂（直接支持负数坐标）
 python scripts/car_ctl.py move 250 -10 80
 
-# Drive chassis forward or turn right
+# 控制底盘前进或右转
 python scripts/car_ctl.py drive lin 0.15 0.4
 python scripts/car_ctl.py drive ang -0.8 0.5
 
-# Toggle suction pump
+# 开关吸盘气泵
 python scripts/car_ctl.py pump on
 python scripts/car_ctl.py pump off
 
-# Safe stop and retract arm
+# 安全停止并收回机械臂
 python scripts/car_ctl.py stop
 ```
 
-## 3. Safety Rules
+## 3. 安全规范
 
-1. **Lift the arm before driving**: Before issuing `drive`, raise the arm to a safe clearance height (e.g. `Z >= 70`) to avoid sweeping or knocking over objects on the tabletop.
-2. **Keep the pump ON for pickup-and-hold tasks**: Because `stop` turns the pump OFF and retracts the arm, do **not** run `stop` upon completing a pickup-and-hold task (L1/L2/L4 or any lift-and-hold goal) — keep the pump ON so the object remains attached. Run `python scripts/car_ctl.py stop` only after placing/releasing an object, when ending/aborting, or when recovering from an unexpected state.
+1. **行驶前先抬高机械臂**：执行 `drive` 前，务必将机械臂抬升至安全净空高度（如 `Z >= 70`），避免低臂扫倒或撞翻桌面物体。
+2. **吸起保持类任务禁止完成后执行 `stop`**：由于 `stop` 会关闭气泵并复位机械臂，在完成吸起并保持类任务（如 L1/L2/L4 或任何“吸起并抬高保持稳固”目标）时**切勿**运行 `stop` —— 必须保持气泵处于开启状态（`pump on`）以防止物体掉落。仅在放置/松开物体之后、主动结束或中止任务、或从异常状态恢复时，再运行 `python scripts/car_ctl.py stop`。
