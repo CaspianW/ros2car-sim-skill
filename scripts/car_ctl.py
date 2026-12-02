@@ -78,7 +78,9 @@ def _http_json(base_url, method, path, payload=None, timeout=8.0):
 def _extract_arm_xyz(raw):
     if not isinstance(raw, dict):
         return None
-    cand = raw.get("arm_actual_xyz")
+    cand = raw.get("arm_cmd_xyz")
+    if cand is None:
+        cand = raw.get("arm_actual_xyz")
     if cand is None:
         cand = raw.get("arm_xyz")
     if isinstance(cand, (list, tuple)) and len(cand) >= 3:
@@ -117,12 +119,34 @@ def _opt_int(raw, key):
         return None
 
 
+class EpisodeTerminatedError(RuntimeError):
+    """Raised when the simulator rejects a call with HTTP 409 (episode terminated)."""
+
+    def __init__(self, data=None):
+        super().__init__("Episode terminated by benchmark judge")
+        self.data = data if isinstance(data, dict) else {}
+
+
+def _emit_terminated(data):
+    d = data if isinstance(data, dict) else {}
+    return _emit(
+        {
+            "ok": False,
+            "terminated": True,
+            "failed_reason": d.get("failed_reason"),
+            "strict_score": d.get("strict_score", 0),
+            "error": "Episode terminated by benchmark judge",
+        },
+        rc=3,
+    )
+
+
 def _filter_telemetry(raw):
     """Strict whitelist filter: never leak ground truth or vacuum sensor fields."""
     if not isinstance(raw, dict):
         raw = {}
     pump_val = raw.get("pump_on")
-    return {
+    out = {
         "arm_xyz": _extract_arm_xyz(raw),
         "pump_on": bool(pump_val) if pump_val is not None else None,
         "ultrasonic_m": _opt_float(raw, "ultrasonic_m", digits=4),
@@ -130,14 +154,22 @@ def _filter_telemetry(raw):
         "action_count": _opt_int(raw, "action_count"),
         "stalled": bool(raw.get("stalled", False)),
     }
+    total_calls = _opt_int(raw, "total_calls")
+    if total_calls is not None:
+        out["total_calls"] = total_calls
+    return out
 
 
 def _fetch_telemetry(base_url, timeout=5.0):
     status, data = _http_json(base_url, "GET", "/api/agent/observation", timeout=timeout)
+    if status == 409:
+        raise EpisodeTerminatedError(data)
     if status == 200 and isinstance(data, dict):
         return _filter_telemetry(data)
     if status in (404, 405, 501):
         fb_status, fb_data = _http_json(base_url, "GET", "/api/state", timeout=timeout)
+        if fb_status == 409:
+            raise EpisodeTerminatedError(fb_data)
         if fb_status == 200 and isinstance(fb_data, dict):
             return _filter_telemetry(fb_data)
         raise RuntimeError(f"GET /api/state failed with HTTP {fb_status}")
@@ -187,15 +219,25 @@ def cmd_health(base_url):
 
 def cmd_observe(base_url, out_arg=None):
     status, png_bytes = _http_request(base_url, "GET", "/api/frame.png", timeout=6.0)
+    if status == 409:
+        try:
+            err_data = json.loads(png_bytes.decode("utf-8", errors="replace")) if png_bytes else {}
+        except Exception:
+            err_data = {}
+        return _emit_terminated(err_data)
     if status != 200:
         return _emit({"ok": False, "error": f"GET /api/frame.png failed with HTTP {status}"}, rc=1)
     if not png_bytes or not png_bytes.startswith(PNG_MAGIC):
         return _emit({"ok": False, "error": "Invalid PNG data from /api/frame.png"}, rc=1)
 
+    try:
+        telemetry = _fetch_telemetry(base_url)
+    except EpisodeTerminatedError as exc:
+        return _emit_terminated(exc.data)
+
     out_path = _next_obs_path(out_arg)
     out_path.write_bytes(png_bytes)
 
-    telemetry = _fetch_telemetry(base_url)
     payload = {
         "ok": True,
         "image_path": str(out_path),
@@ -206,6 +248,8 @@ def cmd_observe(base_url, out_arg=None):
         "action_count": telemetry["action_count"],
         "stalled": telemetry["stalled"],
     }
+    if "total_calls" in telemetry:
+        payload["total_calls"] = telemetry["total_calls"]
     return _emit(payload, rc=0)
 
 
@@ -226,6 +270,8 @@ def cmd_move(base_url, x, y, z):
         payload={"x": float(x), "y": float(y), "z": float(z), "wait": True, "timeout_s": 5.0},
         timeout=8.0,
     )
+    if status == 409:
+        return _emit_terminated(data)
     if status != 200 or not isinstance(data, dict):
         return _emit({"ok": False, "error": f"POST /api/arm_position failed with HTTP {status}"}, rc=1)
 
@@ -270,18 +316,20 @@ def cmd_drive(base_url, mode, params):
             rc=2,
         )
 
-    status, _ = _http_json(
+    status, data = _http_json(
         base_url,
         "POST",
         "/api/cmd_vel",
         payload={"vx": vx, "wz": wz, "ttl_s": dur},
         timeout=5.0,
     )
+    if status == 409:
+        return _emit_terminated(data)
     if status != 200:
         return _emit({"ok": False, "error": f"POST /api/cmd_vel failed with HTTP {status}"}, rc=1)
 
     try:
-        time.sleep(dur)
+        time.sleep(dur * 1.15 + 0.15)
     finally:
         try:
             _http_json(
@@ -294,13 +342,13 @@ def cmd_drive(base_url, mode, params):
         except Exception:
             pass
 
-    time.sleep(0.05)
-    telemetry = _fetch_telemetry(base_url)
     return _emit(
         {
             "ok": True,
-            "ultrasonic_m": telemetry["ultrasonic_m"],
-            "sim_time_s": telemetry["sim_time_s"],
+            "mode": mode,
+            "vx": vx,
+            "wz": wz,
+            "dur": dur,
         },
         rc=0,
     )
@@ -318,6 +366,8 @@ def cmd_pump(base_url, state_str):
         payload={"on": on_flag},
         timeout=5.0,
     )
+    if status == 409:
+        return _emit_terminated(data)
     if status != 200 or not isinstance(data, dict):
         return _emit({"ok": False, "error": f"POST /api/pump failed with HTTP {status}"}, rc=1)
     # Strictly filter out attached_block or any vacuum feedback fields

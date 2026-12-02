@@ -25,6 +25,7 @@ FAKE_PNG = (
 
 FORBIDDEN_LEAK_TOKENS = (
     "blocks",
+    "targets",
     "odom",
     "attached_block",
     "vacuum_sealed",
@@ -39,10 +40,15 @@ class _MockSimServer:
         self.support_agent_obs = support_agent_obs
         self.requests = []
         self.arm_xyz = [250.0, 0.0, 110.0]
+        self.arm_actual_xyz = None
         self.pump_on = False
         self.sim_time_s = 1.25
         self.action_count = 3
+        self.total_calls = 4
+        self.include_total_calls = True
         self.ultrasonic_m = 0.42
+        self.terminated = False
+        self.failed_reason = None
         self._server = None
         self._thread = None
 
@@ -84,27 +90,42 @@ class _MockSimServer:
                     self.wfile.write(FAKE_PNG)
                     return
                 if path == "/api/agent/observation":
+                    if parent.terminated:
+                        self._send_json(
+                            409,
+                            {
+                                "ok": False,
+                                "terminated": True,
+                                "failed_reason": parent.failed_reason,
+                                "strict_score": 0,
+                                "spl_score": 0.0,
+                            },
+                        )
+                        return
                     if not parent.support_agent_obs:
                         self._send_json(404, {"ok": False, "error": "not found"})
                         return
                     # Intentionally inject forbidden fields to prove client-side whitelist strips them
-                    self._send_json(
-                        200,
-                        {
-                            "arm_actual_xyz": list(parent.arm_xyz),
-                            "pump_on": parent.pump_on,
-                            "ultrasonic_m": parent.ultrasonic_m,
-                            "sim_time_s": parent.sim_time_s,
-                            "action_count": parent.action_count,
-                            "stalled": False,
-                            "vacuum_sealed": True,
-                            "attached_block": "red_block",
-                            "blocks": [{"name": "red_block", "xyz": [0.25, 0.0, 0.02]}],
-                            "odom": {"x": 0.1, "y": 0.0, "yaw": 0.0},
-                            "cup_observation": {"mouth_px": [320, 240]},
-                            "perceive_cup": {"status": "OK"},
-                        },
-                    )
+                    actual = list(parent.arm_actual_xyz) if parent.arm_actual_xyz is not None else list(parent.arm_xyz)
+                    obs_payload = {
+                        "arm_cmd_xyz": list(parent.arm_xyz),
+                        "arm_actual_xyz": actual,
+                        "pump_on": parent.pump_on,
+                        "ultrasonic_m": parent.ultrasonic_m,
+                        "sim_time_s": parent.sim_time_s,
+                        "action_count": parent.action_count,
+                        "stalled": False,
+                        "vacuum_sealed": True,
+                        "attached_block": "red_block",
+                        "blocks": [{"name": "red_block", "xyz": [0.25, 0.0, 0.02]}],
+                        "targets": [{"name": "green_bowl", "xyz": [0.28, -0.1, 0.0]}],
+                        "odom": {"x": 0.1, "y": 0.0, "yaw": 0.0},
+                        "cup_observation": {"mouth_px": [320, 240]},
+                        "perceive_cup": {"status": "OK"},
+                    }
+                    if parent.include_total_calls:
+                        obs_payload["total_calls"] = parent.total_calls
+                    self._send_json(200, obs_payload)
                     return
                 if path == "/api/state":
                     self._send_json(
@@ -134,8 +155,21 @@ class _MockSimServer:
                 body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
                 parent.requests.append(("POST", path, body))
                 if path == "/api/arm_position":
+                    if parent.terminated:
+                        self._send_json(
+                            409,
+                            {
+                                "ok": False,
+                                "terminated": True,
+                                "failed_reason": parent.failed_reason,
+                                "strict_score": 0,
+                                "spl_score": 0.0,
+                            },
+                        )
+                        return
                     parent.arm_xyz = [float(body["x"]), float(body["y"]), float(body["z"])]
                     parent.action_count += 1
+                    actual = list(parent.arm_actual_xyz) if parent.arm_actual_xyz is not None else list(parent.arm_xyz)
                     self._send_json(
                         200,
                         {
@@ -144,12 +178,24 @@ class _MockSimServer:
                             "stalled": False,
                             "stall_reason": None,
                             "arm_cmd_xyz": list(parent.arm_xyz),
-                            "arm_actual_xyz": list(parent.arm_xyz),
+                            "arm_actual_xyz": actual,
                             "attached_block": "red_block",
                         },
                     )
                     return
                 if path == "/api/cmd_vel":
+                    if parent.terminated and (abs(float(body.get("vx", 0.0))) > 1e-6 or abs(float(body.get("wz", 0.0))) > 1e-6):
+                        self._send_json(
+                            409,
+                            {
+                                "ok": False,
+                                "terminated": True,
+                                "failed_reason": parent.failed_reason,
+                                "strict_score": 0,
+                                "spl_score": 0.0,
+                            },
+                        )
+                        return
                     parent.sim_time_s += float(body.get("ttl_s", 0.0))
                     if float(body.get("vx", 0.0)) > 0:
                         parent.ultrasonic_m = 0.31
@@ -165,6 +211,18 @@ class _MockSimServer:
                     )
                     return
                 if path == "/api/pump":
+                    if parent.terminated:
+                        self._send_json(
+                            409,
+                            {
+                                "ok": False,
+                                "terminated": True,
+                                "failed_reason": parent.failed_reason,
+                                "strict_score": 0,
+                                "spl_score": 0.0,
+                            },
+                        )
+                        return
                     parent.pump_on = bool(body.get("on", False))
                     self._send_json(
                         200,
@@ -251,13 +309,27 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                 self.assertNotIn("seed", r_h.stdout)
 
                 # Default observe saves ./sim_frames/obs_0001.png and strips forbidden fields
+                sim.arm_xyz = [248.0, -5.0, 82.0]
+                sim.arm_actual_xyz = [248.0, -5.0, 60.0]
                 r1 = self._run_cli("observe", cwd=td, url=url)
                 self.assertEqual(r1.returncode, 0, r1.stderr)
                 d1 = json.loads(r1.stdout)
                 self.assertEqual(
                     set(d1.keys()),
-                    {"ok", "image_path", "arm_xyz", "pump_on", "ultrasonic_m", "sim_time_s", "action_count", "stalled"},
+                    {
+                        "ok",
+                        "image_path",
+                        "arm_xyz",
+                        "pump_on",
+                        "ultrasonic_m",
+                        "sim_time_s",
+                        "action_count",
+                        "total_calls",
+                        "stalled",
+                    },
                 )
+                self.assertEqual(d1["arm_xyz"], [248.0, -5.0, 82.0])
+                self.assertEqual(d1["total_calls"], 4)
                 self.assertTrue(Path(d1["image_path"]).is_file())
                 self.assertEqual(Path(d1["image_path"]).name, "obs_0001.png")
                 self.assertEqual(Path(d1["image_path"]).read_bytes(), FAKE_PNG)
@@ -300,7 +372,8 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
         sim = _MockSimServer(support_agent_obs=True)
         url = sim.start()
         try:
-            # Valid move with negative Y (without needing '--')
+            # Valid move with negative Y (without needing '--'), preferring arm_cmd_xyz
+            sim.arm_actual_xyz = [245.0, -15.0, 42.0]
             r_ok = self._run_cli("move", "245", "-15", "60", url=url)
             self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
             d_ok = json.loads(r_ok.stdout)
@@ -329,13 +402,15 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
         sim = _MockSimServer(support_agent_obs=True)
         url = sim.start()
         try:
-            # Valid lin, ang (negative), and arc
+            # Valid lin, ang (negative), and arc — must NOT hit /api/agent/observation or /api/state
             r_lin = self._run_cli("drive", "lin", "0.2", "0.08", url=url)
             self.assertEqual(r_lin.returncode, 0, r_lin.stderr)
             d_lin = json.loads(r_lin.stdout)
-            self.assertEqual(set(d_lin.keys()), {"ok", "ultrasonic_m", "sim_time_s"})
-            self.assertEqual(d_lin["ultrasonic_m"], 0.31)
+            self.assertEqual(d_lin, {"ok": True, "mode": "lin", "vx": 0.2, "wz": 0.0, "dur": 0.08})
             self.assertNotIn("odom", r_lin.stdout)
+
+            obs_reqs = [p for (_m, p, _b) in sim.requests if p in ("/api/agent/observation", "/api/state")]
+            self.assertEqual(obs_reqs, [], f"drive must not fetch observation/state, got {obs_reqs}")
 
             cmd_vels = [b for (m, p, b) in sim.requests if m == "POST" and p == "/api/cmd_vel"]
             self.assertEqual(len(cmd_vels), 2)
@@ -345,11 +420,16 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
 
             r_ang = self._run_cli("drive", "ang", "-0.8", "0.06", url=url)
             self.assertEqual(r_ang.returncode, 0, r_ang.stderr)
-            self.assertTrue(json.loads(r_ang.stdout)["ok"])
+            d_ang = json.loads(r_ang.stdout)
+            self.assertEqual(d_ang, {"ok": True, "mode": "ang", "vx": 0.0, "wz": -0.8, "dur": 0.06})
 
             r_arc = self._run_cli("drive", "arc", "0.12", "-0.5", "0.06", url=url)
             self.assertEqual(r_arc.returncode, 0, r_arc.stderr)
-            self.assertTrue(json.loads(r_arc.stdout)["ok"])
+            d_arc = json.loads(r_arc.stdout)
+            self.assertEqual(d_arc, {"ok": True, "mode": "arc", "vx": 0.12, "wz": -0.5, "dur": 0.06})
+
+            obs_reqs_all = [p for (_m, p, _b) in sim.requests if p in ("/api/agent/observation", "/api/state")]
+            self.assertEqual(obs_reqs_all, [])
 
             # Out-of-bounds drive commands MUST fail locally with zero HTTP requests
             sim.requests.clear()
@@ -396,6 +476,30 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                 (post_seq[2][1]["x"], post_seq[2][1]["y"], post_seq[2][1]["z"], post_seq[2][1]["wait"]),
                 (250.0, 0.0, 110.0, True),
             )
+        finally:
+            sim.stop()
+
+    def test_http_409_episode_termination_across_commands(self):
+        sim = _MockSimServer(support_agent_obs=True)
+        sim.terminated = True
+        sim.failed_reason = "CONTAINER_DISTURBED"
+        url = sim.start()
+        try:
+            with tempfile.TemporaryDirectory(prefix="carctl-409-") as td:
+                for cmd_args in (
+                    ("observe",),
+                    ("move", "250", "0", "80"),
+                    ("drive", "lin", "0.1", "0.1"),
+                    ("pump", "on"),
+                ):
+                    res = self._run_cli(*cmd_args, cwd=td, url=url)
+                    self.assertEqual(res.returncode, 3, f"{cmd_args}: stdout={res.stdout} stderr={res.stderr}")
+                    data = json.loads(res.stdout)
+                    self.assertFalse(data["ok"])
+                    self.assertTrue(data["terminated"])
+                    self.assertEqual(data["failed_reason"], "CONTAINER_DISTURBED")
+                    self.assertEqual(data["strict_score"], 0)
+                    self.assertIn("terminated", data["error"].lower())
         finally:
             sim.stop()
 
