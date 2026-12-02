@@ -10,21 +10,22 @@ description: ROS2 吸盘机械臂小车仿真器的最小跨平台控制技能�
 ## 1. 机器人物理特性与坐标系参考
 
 - **相机**：前置俯视相机（向下倾斜约 30°），输出 `640×480` 第一视角 RGB 图像（`PNG`）。
-- **机械臂坐标系**（`move <x> <y> <z>`）：
+- **开环舵机机械臂**（`move <x> <y> <z>`）：
   - `+X`：前向，有效范围 `150` 至 `300`（正前方工作区最佳位置约为 `X ≈ 250, Y ≈ 0`）。
   - `+Y`：左向，有效范围 `-40` 至 `40`。
   - `+Z`：向上，有效范围 `0` 至 `140`（每单位约 `1.6 mm`）。
+  - 机械臂采用开环位置舵机控制，对桌面物体**无触觉或力传感器**（`arm_xyz` 返回指令目标坐标）。下压过深可能推开或撞翻木块，导致无法形成有效吸附。
 - **底盘运动**（`drive <lin|ang|arc> ...`）：
   - `lin > 0` 前进，`lin < 0` 后退（`|lin| <= 0.25` m/s）。
   - `ang > 0` 左转（逆时针），`ang < 0` 右转（顺时针）（`|ang| <= 1.2` rad/s）。
   - 单次脉冲持续时间 `dur` 必须在 `0.05` 至 `1.5` 秒之间。
 - **无真空吸附传感器**：
-  - 吸盘**没有真空度 / 接触密封传感器**。
+  - 吸盘**没有真空度或接触密封传感器**。
   - `pump on` 和 `pump off` 仅控制气泵开关，绝不会返回是否已吸住物体。
-  - 若需确认木块是否已被稳固吸起或释放，请抬升/调整位置后调用 `observe` 并直接查看保存的图像。
-- **仿真器地址**：
-  - 默认读取环境变量 `ROS2CAR_SIM_URL`（未设置时回退为 `http://127.0.0.1:8765`）。
-  - 任意子命令均可通过 `--url <URL>` 覆盖默认地址。
+  - 若需确认木块是否已被稳固吸起或释放，请抬升或调整位置后调用 `observe` 并直接查看保存的图像。
+- **仿真器地址与回合终止**：
+  - 默认读取环境变量 `ROS2CAR_SIM_URL`（未设置时回退为 `http://127.0.0.1:8765`），任意子命令均可通过 `--url <URL>` 覆盖。
+  - 基准回合严格限制总调用次数与墙钟时间，并执行一票否决规则。若任意指令返回 HTTP `409`（`terminated: true`、退出码 `3`，含 `failed_reason`），**请立即停止**并汇报终止原因。
 
 ## 2. 原子命令接口
 
@@ -33,9 +34,9 @@ description: ROS2 吸盘机械臂小车仿真器的最小跨平台控制技能�
 | 命令 | 参数与合法范围 | 返回字段（JSON） |
 | :--- | :--- | :--- |
 | `health` | *（无参数）* | `ok`, `online`, `url` |
-| `observe` | `[--out PATH]`（默认 `./sim_frames/obs_<seq>.png`） | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `stalled` |
+| `observe` | `[--out PATH]`（默认 `./sim_frames/obs_<seq>.png`） | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `total_calls`, `stalled` |
 | `move` | `<x> <y> <z>`（`X∈[150,300], Y∈[-40,40], Z∈[0,140]`） | `ok`, `arrived`, `stalled`, `arm_xyz` |
-| `drive` | `lin\|ang <val> <dur>` 或 `arc <lin> <ang> <dur>` | `ok`, `ultrasonic_m`, `sim_time_s` |
+| `drive` | `lin\|ang <val> <dur>` 或 `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur` |
 | `pump` | `on` 或 `off` | `ok`, `pump_on` |
 | `stop` | *（无参数）* — 底盘归零、关闭气泵、机械臂复位至 `(250, 0, 110)` | `ok` |
 
