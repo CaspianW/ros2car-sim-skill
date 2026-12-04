@@ -129,13 +129,19 @@ class EpisodeTerminatedError(RuntimeError):
 
 def _emit_terminated(data):
     d = data if isinstance(data, dict) else {}
+    reason = str(d.get("failed_reason") or "EPISODE_TERMINATED")
     return _emit(
         {
             "ok": False,
             "terminated": True,
-            "failed_reason": d.get("failed_reason"),
+            "stop_now": True,
+            "failed_reason": reason,
             "strict_score": d.get("strict_score", 0),
-            "error": "Episode terminated by benchmark judge",
+            "action_required": "STOP IMMEDIATELY. Do NOT call any more tools or car_ctl.py commands.",
+            "error": (
+                f"EPISODE TERMINATED ({reason}). STOP IMMEDIATELY — do NOT call any "
+                "more tools or car_ctl.py commands, and report the termination now."
+            ),
         },
         rc=3,
     )
@@ -204,6 +210,8 @@ def cmd_health(base_url):
             {"ok": False, "online": False, "url": base_url, "error": f"HTTP {status}"},
             rc=1,
         )
+    if data.get("terminated"):
+        return _emit_terminated(data)
     out = {
         "ok": bool(data.get("ok", True)),
         "online": True,
@@ -383,26 +391,30 @@ def cmd_pump(base_url, state_str):
 def cmd_stop(base_url):
     errors = []
     try:
-        st, _ = _http_json(
+        st, data = _http_json(
             base_url,
             "POST",
             "/api/cmd_vel",
             payload={"vx": 0.0, "wz": 0.0, "ttl_s": 0.2},
             timeout=4.0,
         )
+        if st == 409:
+            return _emit_terminated(data)
         if st != 200:
             errors.append(f"cmd_vel HTTP {st}")
     except Exception as exc:
         errors.append(f"cmd_vel: {exc}")
 
     try:
-        st, _ = _http_json(
+        st, data = _http_json(
             base_url,
             "POST",
             "/api/pump",
             payload={"on": False},
             timeout=4.0,
         )
+        if st == 409:
+            return _emit_terminated(data)
         if st != 200:
             errors.append(f"pump HTTP {st}")
     except Exception as exc:
@@ -410,13 +422,15 @@ def cmd_stop(base_url):
 
     hx, hy, hz = SAFE_HOME_XYZ
     try:
-        st, _ = _http_json(
+        st, data = _http_json(
             base_url,
             "POST",
             "/api/arm_position",
             payload={"x": hx, "y": hy, "z": hz, "wait": True, "timeout_s": 5.0},
             timeout=8.0,
         )
+        if st == 409:
+            return _emit_terminated(data)
         if st != 200:
             errors.append(f"arm_position HTTP {st}")
     except Exception as exc:

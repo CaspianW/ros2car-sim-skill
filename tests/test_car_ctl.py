@@ -491,15 +491,18 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                     ("move", "250", "0", "80"),
                     ("drive", "lin", "0.1", "0.1"),
                     ("pump", "on"),
+                    ("stop",),
                 ):
                     res = self._run_cli(*cmd_args, cwd=td, url=url)
                     self.assertEqual(res.returncode, 3, f"{cmd_args}: stdout={res.stdout} stderr={res.stderr}")
                     data = json.loads(res.stdout)
                     self.assertFalse(data["ok"])
                     self.assertTrue(data["terminated"])
+                    self.assertTrue(data["stop_now"])
                     self.assertEqual(data["failed_reason"], "CONTAINER_DISTURBED")
                     self.assertEqual(data["strict_score"], 0)
                     self.assertIn("terminated", data["error"].lower())
+                    self.assertIn("stop immediately", data["error"].lower())
         finally:
             sim.stop()
 
