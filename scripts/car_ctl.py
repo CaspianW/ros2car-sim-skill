@@ -139,7 +139,7 @@ def _emit_terminated(data):
             "strict_score": d.get("strict_score", 0),
             "action_required": "STOP IMMEDIATELY. Do NOT call any more tools or car_ctl.py commands.",
             "error": (
-                f"EPISODE TERMINATED ({reason}). STOP IMMEDIATELY — do NOT call any "
+                f"EPISODE TERMINATED ({reason}). STOP IMMEDIATELY - do NOT call any "
                 "more tools or car_ctl.py commands, and report the termination now."
             ),
         },
