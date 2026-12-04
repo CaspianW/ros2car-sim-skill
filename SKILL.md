@@ -34,10 +34,10 @@ Run with `python` (or `python3`) from this skill directory (pure Python 3.9+ sta
 | Command | Arguments & Bounds | Returns (JSON) |
 | :--- | :--- | :--- |
 | `health` | *(none)* | `ok`, `online`, `url` |
-| `observe` | `[--out PATH]` (default `./sim_frames/obs_<seq>.png`) | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `total_calls`, `stalled` |
-| `move` | `<x> <y> <z>` (`X∈[150,300], Y∈[-40,40], Z∈[0,140]`) | `ok`, `arrived`, `stalled`, `arm_xyz` |
-| `drive` | `lin\|ang <val> <dur>` or `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur` |
-| `pump` | `on` or `off` | `ok`, `pump_on` |
+| `observe` | `[--out PATH]` (default `./sim_frames/obs_<seq>.png`) | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `total_calls`, `max_calls`, `remaining_calls`, `stalled` |
+| `move` | `<x> <y> <z>` (`X∈[150,300], Y∈[-40,40], Z∈[0,140]`) | `ok`, `arrived`, `stalled`, `arm_xyz`, `total_calls`, `max_calls`, `remaining_calls` |
+| `drive` | `lin\|ang <val> <dur>` or `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur`, `total_calls`, `max_calls`, `remaining_calls` |
+| `pump` | `on` or `off` | `ok`, `pump_on`, `total_calls`, `max_calls`, `remaining_calls` |
 | `stop` | *(none)* — zero chassis speed, pump off, arm to `(250, 0, 110)` | `ok` |
 
 ### Command Examples

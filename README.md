@@ -68,12 +68,12 @@ The evaluator (not the agent!) controls task resets, declarative `--config` pres
 
 | Task ID | Noise Profile | Caps (`max_calls` / `max_wall_s` / `n_opt`) | Goal |
 | :--- | :--- | :--- | :--- |
-| `bench_l1_arm_pick` | Zero noise | `16` / `180s` / `8` | Single red block in arm reach zone; lift & hold `>= 40 mm` for `0.5 s`. |
-| `bench_l2_approach_pick` | Zero noise | `24` / `240s` / `12` | Single red block `0.34–0.48 m` ahead (`±18°`); approach, pick & hold. |
-| `bench_l3_color_place` | `REAL_CAR_FULL_NOISE` | `36` / `360s` / `20` | Red/Yellow/Blue blocks + movable `green_bowl`; place only `red_block` in bowl & release. |
-| `bench_l4_search_noisy` | `REAL_CAR_FULL_NOISE` + strong shadows | `36` / `360s` / `18` | Hidden out-of-FOV `28 mm` short `red_block` + distractor; rotate to find, pick & hold. |
-| `bench_l5_stack_blocks` | `REAL_CAR_FULL_NOISE` + strong shadows | `42` / `420s` / `24` | Stack `red_block` stably atop `yellow_block`, release & settle without knocking base block. |
-| `bench_l6_dual_sort` | `REAL_CAR_FULL_NOISE` + strong shadows | `64` / `540s` / `38` | Sequentially place `red_block` into `green_bowl` and `yellow_block` into `blue_bowl` without disturbing `blue_block` or bowls. |
+| `bench_l1_arm_pick` | Zero noise | `24` / `480s` / `8` | Single red block in arm reach zone; lift & hold `>= 40 mm` for `0.5 s`. |
+| `bench_l2_approach_pick` | Zero noise | `35` / `700s` / `12` | Single red block `0.34–0.48 m` ahead (`±18°`); approach, pick & hold. |
+| `bench_l3_color_place` | `REAL_CAR_FULL_NOISE` | `52` / `1020s` / `20` | Red/Yellow/Blue blocks + movable `green_bowl`; place only `red_block` in bowl & release. |
+| `bench_l4_search_noisy` | `REAL_CAR_FULL_NOISE` + strong shadows | `52` / `1020s` / `18` | Hidden out-of-FOV `28 mm` short `red_block` + distractor; rotate to find, pick & hold. |
+| `bench_l5_stack_blocks` | `REAL_CAR_FULL_NOISE` + strong shadows | `61` / `1200s` / `24` | Stack `red_block` stably atop `yellow_block`, release & settle without knocking base block. |
+| `bench_l6_dual_sort` | `REAL_CAR_FULL_NOISE` + strong shadows | `91` / `1800s` / `38` | Sequentially place `red_block` into `green_bowl` and `yellow_block` into `blue_bowl` without disturbing `blue_block` or bowls. |
 
 **Strict One-Strike Veto Rules**:
 - Each episode enforces `max_calls` (every `observe`, `move`, `drive`, `pump` call counts toward `total_calls`) and `max_wall_s`.
