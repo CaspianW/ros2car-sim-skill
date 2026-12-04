@@ -23,9 +23,9 @@ This skill provides only low-level observation and actuation primitives for the 
   - The suction cup has **no vacuum or contact-seal sensor**.
   - `pump on` and `pump off` only toggle the pump switch and never tell you whether an object is attached.
   - To verify whether a block was lifted or released stably, lift/reposition and call `observe` to visually inspect the saved image.
-- **Simulator Endpoint & Episode Termination**:
+- **Simulator Endpoint & Budget Telemetry**:
   - Defaults to `ROS2CAR_SIM_URL` (fallback `http://127.0.0.1:8765`); pass `--url <URL>` to override.
-  - Benchmark episodes enforce call/wall-time budgets and strict veto rules. If any command returns HTTP `409` (`terminated: true`, exit code `3`, with `failed_reason`), **stop immediately** and report the termination.
+  - Every `observe`, `move`, `drive`, and `pump` response returns your live call and wall-clock budgets (`total_calls`, `max_calls`, `remaining_calls`, `wall_time_s`, `max_wall_s`, `remaining_wall_s`). The wall-clock timer starts on your first `car_ctl.py` call.
 
 ## 2. Atomic Command Interface
 
@@ -34,10 +34,10 @@ Run with `python` (or `python3`) from this skill directory (pure Python 3.9+ sta
 | Command | Arguments & Bounds | Returns (JSON) |
 | :--- | :--- | :--- |
 | `health` | *(none)* | `ok`, `online`, `url` |
-| `observe` | `[--out PATH]` (default `./sim_frames/obs_<seq>.png`) | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `total_calls`, `max_calls`, `remaining_calls`, `stalled` |
-| `move` | `<x> <y> <z>` (`X∈[150,300], Y∈[-40,40], Z∈[0,140]`) | `ok`, `arrived`, `stalled`, `arm_xyz`, `total_calls`, `max_calls`, `remaining_calls` |
-| `drive` | `lin\|ang <val> <dur>` or `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur`, `total_calls`, `max_calls`, `remaining_calls` |
-| `pump` | `on` or `off` | `ok`, `pump_on`, `total_calls`, `max_calls`, `remaining_calls` |
+| `observe` | `[--out PATH]` (default `./sim_frames/obs_<seq>.png`) | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `stalled`, + budget (`total_calls`, `max_calls`, `remaining_calls`, `wall_time_s`, `max_wall_s`, `remaining_wall_s`) |
+| `move` | `<x> <y> <z>` (`X∈[150,300], Y∈[-40,40], Z∈[0,140]`) | `ok`, `arrived`, `stalled`, `arm_xyz`, + budget fields |
+| `drive` | `lin\|ang <val> <dur>` or `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur`, + budget fields |
+| `pump` | `on` or `off` | `ok`, `pump_on`, + budget fields |
 | `stop` | *(none)* — zero chassis speed, pump off, arm to `(250, 0, 110)` | `ok` |
 
 ### Command Examples
@@ -68,3 +68,16 @@ python scripts/car_ctl.py stop
 
 1. **Lift the arm before driving**: Before issuing `drive`, raise the arm to a safe clearance height (e.g. `Z >= 70`) to avoid sweeping or knocking over objects on the tabletop.
 2. **Keep the pump ON for pickup-and-hold tasks**: Because `stop` turns the pump OFF and retracts the arm, do **not** run `stop` upon completing a pickup-and-hold task (L1/L2/L4 or any lift-and-hold goal) — keep the pump ON so the object remains attached. Run `python scripts/car_ctl.py stop` only after placing/releasing an object, when ending/aborting, or when recovering from an unexpected state.
+
+## 4. Benchmark Scoring & Zero-Second-Chance Veto Rules
+
+Episodes are scored strictly (`100` on pass, `0` on failure), with efficiency weighted by fewer calls (`SPL`). Triggering **any** of the following immediately locks score to `0` and terminates the episode (`HTTP 409`, `terminated: true`, `stop_now: true`, exit code `3`) — **stop immediately and do NOT call any more tools**:
+
+1. **`BUDGET_EXCEEDED` / `TIMEOUT`**: Exceeding `max_calls` (`observe`/`move`/`drive`/`pump`) or `max_wall_s`.
+2. **`CHASSIS_BLOCK_COLLISION`**: Driving the robot chassis into any tabletop block (keep chassis clear and reach with the arm).
+3. **`CONTAINER_DISTURBED`**: Displacing a target bowl `> 35 mm` or tilting it `> 18°`.
+4. **`WRONG_OBJECT_GRASPED`**: Lifting a non-target/distractor block `>= 25 mm` above the tabletop.
+5. **`BASE_BLOCK_KNOCKED`**: Tipping or displacing the base block `> 40 mm` in stacking tasks.
+6. **`MID_AIR_DROP`**: Dropping or knocking loose a lifted block (`>= 35 mm` high) outside the target zone.
+7. **`MISSED_RELEASE`**: Turning the pump OFF so a carried target block settles outside the target bowl or fails to stack stably on the base block (no second chance).
+8. **`OUT_OF_BOUNDS` / `HARD_CRASH`**: Pushing any block off the tabletop, or colliding the arm/chassis hard into the wall or chassis `>= 2` times.

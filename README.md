@@ -77,7 +77,7 @@ The evaluator (not the agent!) controls task resets, declarative `--config` pres
 
 **Strict One-Strike Veto Rules**:
 - Each episode enforces `max_calls` (every `observe`, `move`, `drive`, `pump` call counts toward `total_calls`) and `max_wall_s`.
-- Any fatal violation — `BUDGET_EXCEEDED`, `TIMEOUT`, `CONTAINER_DISTURBED`, `MID_AIR_DROP`, `MISSED_RELEASE`, `WRONG_OBJECT_GRASPED`, `BASE_BLOCK_KNOCKED`, `OUT_OF_BOUNDS`, or `HARD_CRASH` — immediately locks `strict_score = 0`, `spl_score = 0.0`, and `terminated = true`. Subsequent agent calls return **HTTP `409`**, and `car_ctl.py` exits with code `3`.
+- Any fatal violation — `BUDGET_EXCEEDED`, `TIMEOUT`, `CHASSIS_BLOCK_COLLISION`, `CONTAINER_DISTURBED`, `MID_AIR_DROP`, `MISSED_RELEASE`, `WRONG_OBJECT_GRASPED`, `BASE_BLOCK_KNOCKED`, `OUT_OF_BOUNDS`, or `HARD_CRASH` — immediately locks `strict_score = 0`, `spl_score = 0.0`, and `terminated = true`. Subsequent agent calls return **HTTP `409`**, and `car_ctl.py` exits with code `3`.
 
 **Automatic Episode Recording**:
 - By default, `ros2car_sim` v2 records every episode to `./episodes/<YYYYMMDD_HHMMSS>__<tag>__<task>__seed<N>/` (`frames/`, `trajectory.jsonl`, `final_eval.json`). Pass `"tag"` in `/api/eval/reset` (or `--tag` on server startup) to label runs.
