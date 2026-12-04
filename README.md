@@ -77,7 +77,7 @@ python -m unittest -v tests/test_car_ctl.py
 
 **严格一票否决规则（Strict Veto）**：
 - 每局严格限制 `max_calls`（每次 `observe`、`move`、`drive`、`pump` 调用均计入 `total_calls`）与 `max_wall_s`。
-- 一旦触发任一致命违规 —— `BUDGET_EXCEEDED`、`TIMEOUT`、`CONTAINER_DISTURBED`、`MID_AIR_DROP`、`MISSED_RELEASE`、`WRONG_OBJECT_GRASPED`、`BASE_BLOCK_KNOCKED`、`OUT_OF_BOUNDS` 或 `HARD_CRASH` —— 立即锁定 `strict_score = 0`、`spl_score = 0.0` 与 `terminated = true`。后续 Agent 控制请求将返回 **HTTP `409`**，`car_ctl.py` 退出码为 `3`。
+- 一旦触发任一致命违规 —— `BUDGET_EXCEEDED`、`TIMEOUT`、`CHASSIS_BLOCK_COLLISION`、`CONTAINER_DISTURBED`、`MID_AIR_DROP`、`MISSED_RELEASE`、`WRONG_OBJECT_GRASPED`、`BASE_BLOCK_KNOCKED`、`OUT_OF_BOUNDS` 或 `HARD_CRASH` —— 立即锁定 `strict_score = 0`、`spl_score = 0.0` 与 `terminated = true`。后续 Agent 控制请求将返回 **HTTP `409`**，`car_ctl.py` 退出码为 `3`。
 
 **默认自动录制（`./episodes/`）**：
 - `ros2car_sim` v2 默认将每局完整过程自动保存至 `./episodes/<YYYYMMDD_HHMMSS>__<tag>__<task>__seed<N>/`（含 `frames/`、`trajectory.jsonl`、`final_eval.json`）。可在 `/api/eval/reset` 中传入 `"tag"`（或启动服务时传入 `--tag`）标记实验批次。

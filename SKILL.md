@@ -23,9 +23,9 @@ description: ROS2 吸盘机械臂小车仿真器的最小跨平台控制技能�
   - 吸盘**没有真空度或接触密封传感器**。
   - `pump on` 和 `pump off` 仅控制气泵开关，绝不会返回是否已吸住物体。
   - 若需确认木块是否已被稳固吸起或释放，请抬升或调整位置后调用 `observe` 并直接查看保存的图像。
-- **仿真器地址与回合终止**：
+- **仿真器地址与预算遥测**：
   - 默认读取环境变量 `ROS2CAR_SIM_URL`（未设置时回退为 `http://127.0.0.1:8765`），任意子命令均可通过 `--url <URL>` 覆盖。
-  - 基准回合严格限制总调用次数与墙钟时间，并执行一票否决规则。若任意指令返回 HTTP `409`（`terminated: true`、退出码 `3`，含 `failed_reason`），**请立即停止**并汇报终止原因。
+  - 每次执行 `observe`、`move`、`drive`、`pump` 均会返回实时步数与墙钟时间预算（`total_calls`、`max_calls`、`remaining_calls`、`wall_time_s`、`max_wall_s`、`remaining_wall_s`）；墙钟计时器从首次调用 `car_ctl.py` 起算。
 
 ## 2. 原子命令接口
 
@@ -34,10 +34,10 @@ description: ROS2 吸盘机械臂小车仿真器的最小跨平台控制技能�
 | 命令 | 参数与合法范围 | 返回字段（JSON） |
 | :--- | :--- | :--- |
 | `health` | *（无参数）* | `ok`, `online`, `url` |
-| `observe` | `[--out PATH]`（默认 `./sim_frames/obs_<seq>.png`） | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `total_calls`, `max_calls`, `remaining_calls`, `stalled` |
-| `move` | `<x> <y> <z>`（`X∈[150,300], Y∈[-40,40], Z∈[0,140]`） | `ok`, `arrived`, `stalled`, `arm_xyz`, `total_calls`, `max_calls`, `remaining_calls` |
-| `drive` | `lin\|ang <val> <dur>` 或 `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur`, `total_calls`, `max_calls`, `remaining_calls` |
-| `pump` | `on` 或 `off` | `ok`, `pump_on`, `total_calls`, `max_calls`, `remaining_calls` |
+| `observe` | `[--out PATH]`（默认 `./sim_frames/obs_<seq>.png`） | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `stalled`, + 预算字段（`total_calls`, `max_calls`, `remaining_calls`, `wall_time_s`, `max_wall_s`, `remaining_wall_s`） |
+| `move` | `<x> <y> <z>`（`X∈[150,300], Y∈[-40,40], Z∈[0,140]`） | `ok`, `arrived`, `stalled`, `arm_xyz`, + 预算字段 |
+| `drive` | `lin\|ang <val> <dur>` 或 `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur`, + 预算字段 |
+| `pump` | `on` 或 `off` | `ok`, `pump_on`, + 预算字段 |
 | `stop` | *（无参数）* — 底盘归零、关闭气泵、机械臂复位至 `(250, 0, 110)` | `ok` |
 
 ### 命令示例
@@ -68,3 +68,16 @@ python scripts/car_ctl.py stop
 
 1. **行驶前先抬高机械臂**：执行 `drive` 前，务必将机械臂抬升至安全净空高度（如 `Z >= 70`），避免低臂扫倒或撞翻桌面物体。
 2. **吸起保持类任务禁止完成后执行 `stop`**：由于 `stop` 会关闭气泵并复位机械臂，在完成吸起并保持类任务（如 L1/L2/L4 或任何“吸起并抬高保持稳固”目标）时**切勿**运行 `stop` —— 必须保持气泵处于开启状态（`pump on`）以防止物体掉落。仅在放置/松开物体之后、主动结束或中止任务、或从异常状态恢复时，再运行 `python scripts/car_ctl.py stop`。
+
+## 4. 评测评分与严格一票否决（零二次机会）规则
+
+本基准采用严格二值判分（通关 `100` 分，失败 `0` 分），并按调用次数效率计算 `SPL`（调用越少得分越高）。触发以下**任意一项**将立即锁死 `0` 分并强制终止回合（返回 `HTTP 409`、`terminated: true`、`stop_now: true`、退出码 `3`）—— **请立刻停止，严禁继续调用任何工具**：
+
+1. **`BUDGET_EXCEEDED` / `TIMEOUT`**：超出最大调用步数 `max_calls`（`observe`/`move`/`drive`/`pump`）或墙钟时限 `max_wall_s`。
+2. **`CHASSIS_BLOCK_COLLISION`**：小车底盘撞到桌面任意木块（行驶时请与木块保持安全距离，用机械臂伸出抓取）。
+3. **`CONTAINER_DISTURBED`**：推偏目标碗超过 `35 mm` 或撞倾斜超过 `18°`。
+4. **`WRONG_OBJECT_GRASPED`**：误将非目标/干扰色木块吸起离桌 `>= 25 mm`。
+5. **`BASE_BLOCK_KNOCKED`**：堆叠任务中撞翻或推偏底座木块超过 `40 mm`。
+6. **`MID_AIR_DROP`**：木块已抬升至 `>= 35 mm` 后，在目标区域外高空松泵摔落或碰落。
+7. **`MISSED_RELEASE`**：携带目标块关泵落地静止后，未落入目标碗或未稳叠在底座上（无第二次机会）。
+8. **`OUT_OF_BOUNDS` / `HARD_CRASH`**：将任意木块推掉出桌面，或机械臂/车体硬撞墙壁或车身 `>= 2` 次。

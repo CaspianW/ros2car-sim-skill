@@ -148,11 +148,15 @@ def _emit_terminated(data):
 
 
 def _attach_budget(payload, raw):
-    """Copy non-sensitive call-budget counters when provided by the simulator."""
+    """Copy non-sensitive call & wall-time budget counters when provided by the simulator."""
     if not isinstance(raw, dict):
         return payload
     for key in ("total_calls", "max_calls", "remaining_calls"):
         val = _opt_int(raw, key)
+        if val is not None:
+            payload[key] = val
+    for key in ("wall_time_s", "max_wall_s", "remaining_wall_s"):
+        val = _opt_float(raw, key, digits=2)
         if val is not None:
             payload[key] = val
     return payload

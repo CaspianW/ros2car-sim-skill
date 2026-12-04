@@ -127,6 +127,9 @@ class _MockSimServer:
                         obs_payload["total_calls"] = parent.total_calls
                         obs_payload["max_calls"] = 24
                         obs_payload["remaining_calls"] = max(0, 24 - parent.total_calls)
+                        obs_payload["wall_time_s"] = 12.5
+                        obs_payload["max_wall_s"] = 480.0
+                        obs_payload["remaining_wall_s"] = 467.5
                     self._send_json(200, obs_payload)
                     return
                 if path == "/api/state":
@@ -185,6 +188,9 @@ class _MockSimServer:
                             "total_calls": parent.total_calls,
                             "max_calls": 24,
                             "remaining_calls": max(0, 24 - parent.total_calls),
+                            "wall_time_s": 12.5,
+                            "max_wall_s": 480.0,
+                            "remaining_wall_s": 467.5,
                         },
                     )
                     return
@@ -215,6 +221,9 @@ class _MockSimServer:
                             "total_calls": parent.total_calls,
                             "max_calls": 24,
                             "remaining_calls": max(0, 24 - parent.total_calls),
+                            "wall_time_s": 12.5,
+                            "max_wall_s": 480.0,
+                            "remaining_wall_s": 467.5,
                         },
                     )
                     return
@@ -242,6 +251,9 @@ class _MockSimServer:
                             "total_calls": parent.total_calls,
                             "max_calls": 24,
                             "remaining_calls": max(0, 24 - parent.total_calls),
+                            "wall_time_s": 12.5,
+                            "max_wall_s": 480.0,
+                            "remaining_wall_s": 467.5,
                         },
                     )
                     return
@@ -300,7 +312,7 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
     def test_skill_md_length_and_minimal_layout(self):
         lines = SKILL_MD.read_text(encoding="utf-8").splitlines()
         self.assertGreaterEqual(len(lines), 45)
-        self.assertLessEqual(len(lines), 85, f"SKILL.md too long: {len(lines)} lines")
+        self.assertLessEqual(len(lines), 105, f"SKILL.md too long: {len(lines)} lines")
         self.assertTrue((REPO_ROOT / "README.md").is_file())
         self.assertTrue(CAR_CTL.is_file())
         self.assertFalse((REPO_ROOT / "references").exists())
@@ -338,6 +350,9 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                         "total_calls",
                         "max_calls",
                         "remaining_calls",
+                        "wall_time_s",
+                        "max_wall_s",
+                        "remaining_wall_s",
                         "stalled",
                     },
                 )
@@ -345,6 +360,9 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                 self.assertEqual(d1["total_calls"], 4)
                 self.assertEqual(d1["max_calls"], 24)
                 self.assertEqual(d1["remaining_calls"], 20)
+                self.assertEqual(d1["wall_time_s"], 12.5)
+                self.assertEqual(d1["max_wall_s"], 480.0)
+                self.assertEqual(d1["remaining_wall_s"], 467.5)
                 self.assertTrue(Path(d1["image_path"]).is_file())
                 self.assertEqual(Path(d1["image_path"]).name, "obs_0001.png")
                 self.assertEqual(Path(d1["image_path"]).read_bytes(), FAKE_PNG)
@@ -394,11 +412,24 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
             d_ok = json.loads(r_ok.stdout)
             self.assertEqual(
                 set(d_ok.keys()),
-                {"ok", "arrived", "stalled", "arm_xyz", "total_calls", "max_calls", "remaining_calls"},
+                {
+                    "ok",
+                    "arrived",
+                    "stalled",
+                    "arm_xyz",
+                    "total_calls",
+                    "max_calls",
+                    "remaining_calls",
+                    "wall_time_s",
+                    "max_wall_s",
+                    "remaining_wall_s",
+                },
             )
             self.assertEqual(d_ok["arm_xyz"], [245.0, -15.0, 60.0])
             self.assertEqual(d_ok["max_calls"], 24)
             self.assertEqual(d_ok["remaining_calls"], 20)
+            self.assertEqual(d_ok["max_wall_s"], 480.0)
+            self.assertEqual(d_ok["remaining_wall_s"], 467.5)
             self.assertNotIn("attached_block", r_ok.stdout)
 
             # Out-of-bounds moves MUST fail locally with zero HTTP requests
@@ -437,6 +468,9 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                     "total_calls": 4,
                     "max_calls": 24,
                     "remaining_calls": 20,
+                    "wall_time_s": 12.5,
+                    "max_wall_s": 480.0,
+                    "remaining_wall_s": 467.5,
                 },
             )
             self.assertNotIn("odom", r_lin.stdout)
@@ -464,6 +498,9 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                     "total_calls": 4,
                     "max_calls": 24,
                     "remaining_calls": 20,
+                    "wall_time_s": 12.5,
+                    "max_wall_s": 480.0,
+                    "remaining_wall_s": 467.5,
                 },
             )
 
@@ -481,6 +518,9 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                     "total_calls": 4,
                     "max_calls": 24,
                     "remaining_calls": 20,
+                    "wall_time_s": 12.5,
+                    "max_wall_s": 480.0,
+                    "remaining_wall_s": 467.5,
                 },
             )
 
@@ -514,7 +554,16 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
             d_on = json.loads(r_on.stdout)
             self.assertEqual(
                 d_on,
-                {"ok": True, "pump_on": True, "total_calls": 4, "max_calls": 24, "remaining_calls": 20},
+                {
+                    "ok": True,
+                    "pump_on": True,
+                    "total_calls": 4,
+                    "max_calls": 24,
+                    "remaining_calls": 20,
+                    "wall_time_s": 12.5,
+                    "max_wall_s": 480.0,
+                    "remaining_wall_s": 467.5,
+                },
             )
             self.assertNotIn("attached_block", r_on.stdout)
             self.assertNotIn("vacuum_sealed", r_on.stdout)
@@ -523,7 +572,16 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
             self.assertEqual(r_off.returncode, 0, r_off.stderr)
             self.assertEqual(
                 json.loads(r_off.stdout),
-                {"ok": True, "pump_on": False, "total_calls": 4, "max_calls": 24, "remaining_calls": 20},
+                {
+                    "ok": True,
+                    "pump_on": False,
+                    "total_calls": 4,
+                    "max_calls": 24,
+                    "remaining_calls": 20,
+                    "wall_time_s": 12.5,
+                    "max_wall_s": 480.0,
+                    "remaining_wall_s": 467.5,
+                },
             )
 
             sim.requests.clear()
