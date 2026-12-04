@@ -34,10 +34,10 @@ description: ROS2 吸盘机械臂小车仿真器的最小跨平台控制技能�
 | 命令 | 参数与合法范围 | 返回字段（JSON） |
 | :--- | :--- | :--- |
 | `health` | *（无参数）* | `ok`, `online`, `url` |
-| `observe` | `[--out PATH]`（默认 `./sim_frames/obs_<seq>.png`） | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `total_calls`, `stalled` |
-| `move` | `<x> <y> <z>`（`X∈[150,300], Y∈[-40,40], Z∈[0,140]`） | `ok`, `arrived`, `stalled`, `arm_xyz` |
-| `drive` | `lin\|ang <val> <dur>` 或 `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur` |
-| `pump` | `on` 或 `off` | `ok`, `pump_on` |
+| `observe` | `[--out PATH]`（默认 `./sim_frames/obs_<seq>.png`） | `image_path`, `arm_xyz`, `pump_on`, `ultrasonic_m`, `sim_time_s`, `action_count`, `total_calls`, `max_calls`, `remaining_calls`, `stalled` |
+| `move` | `<x> <y> <z>`（`X∈[150,300], Y∈[-40,40], Z∈[0,140]`） | `ok`, `arrived`, `stalled`, `arm_xyz`, `total_calls`, `max_calls`, `remaining_calls` |
+| `drive` | `lin\|ang <val> <dur>` 或 `arc <lin> <ang> <dur>` | `ok`, `mode`, `vx`, `wz`, `dur`, `total_calls`, `max_calls`, `remaining_calls` |
+| `pump` | `on` 或 `off` | `ok`, `pump_on`, `total_calls`, `max_calls`, `remaining_calls` |
 | `stop` | *（无参数）* — 底盘归零、关闭气泵、机械臂复位至 `(250, 0, 110)` | `ok` |
 
 ### 命令示例

@@ -68,12 +68,12 @@ python -m unittest -v tests/test_car_ctl.py
 
 | 关卡 ID | 噪声配置 | 上限（`max_calls` / `max_wall_s` / `n_opt`） | 任务目标 |
 | :--- | :--- | :--- | :--- |
-| `bench_l1_arm_pick` | 零噪声 | `16` / `180s` / `8` | 机械臂可达范围内的单个红色木块；吸起并保持高度 `>= 40 mm` 至少 `0.5 s`。 |
-| `bench_l2_approach_pick` | 零噪声 | `24` / `240s` / `12` | 前方 `0.34–0.48 m`（偏角 `±18°`）的红色木块；靠近、吸起并抬高保持稳固。 |
-| `bench_l3_color_place` | `REAL_CAR_FULL_NOISE` | `36` / `360s` / `20` | 红/黄/蓝木块 + 可移动绿色浅碗；只吸起红色木块放入碗内并松开停稳。 |
-| `bench_l4_search_noisy` | `REAL_CAR_FULL_NOISE` + 强阴影 | `36` / `360s` / `18` | 初始视野外 `28 mm` 矮红色木块 + 黄色干扰物；旋转寻找、靠近并吸起保持。 |
-| `bench_l5_stack_blocks` | `REAL_CAR_FULL_NOISE` + 强阴影 | `42` / `420s` / `24` | 吸起红色木块平稳叠放到黄色木块正上方并松开，不得撞倒底座木块。 |
-| `bench_l6_dual_sort` | `REAL_CAR_FULL_NOISE` + 强阴影 | `64` / `540s` / `38` | 依次将红色木块放入绿色碗、黄色木块放入蓝色碗，期间不得碰动蓝色木块或两个碗。 |
+| `bench_l1_arm_pick` | 零噪声 | `24` / `480s` / `8` | 机械臂可达范围内的单个红色木块；吸起并保持高度 `>= 40 mm` 至少 `0.5 s`。 |
+| `bench_l2_approach_pick` | 零噪声 | `35` / `700s` / `12` | 前方 `0.34–0.48 m`（偏角 `±18°`）的红色木块；靠近、吸起并抬高保持稳固。 |
+| `bench_l3_color_place` | `REAL_CAR_FULL_NOISE` | `52` / `1020s` / `20` | 红/黄/蓝木块 + 可移动绿色浅碗；只吸起红色木块放入碗内并松开停稳。 |
+| `bench_l4_search_noisy` | `REAL_CAR_FULL_NOISE` + 强阴影 | `52` / `1020s` / `18` | 初始视野外 `28 mm` 矮红色木块 + 黄色干扰物；旋转寻找、靠近并吸起保持。 |
+| `bench_l5_stack_blocks` | `REAL_CAR_FULL_NOISE` + 强阴影 | `61` / `1200s` / `24` | 吸起红色木块平稳叠放到黄色木块正上方并松开，不得撞倒底座木块。 |
+| `bench_l6_dual_sort` | `REAL_CAR_FULL_NOISE` + 强阴影 | `91` / `1800s` / `38` | 依次将红色木块放入绿色碗、黄色木块放入蓝色碗，期间不得碰动蓝色木块或两个碗。 |
 
 **严格一票否决规则（Strict Veto）**：
 - 每局严格限制 `max_calls`（每次 `observe`、`move`、`drive`、`pump` 调用均计入 `total_calls`）与 `max_wall_s`。

@@ -125,6 +125,8 @@ class _MockSimServer:
                     }
                     if parent.include_total_calls:
                         obs_payload["total_calls"] = parent.total_calls
+                        obs_payload["max_calls"] = 24
+                        obs_payload["remaining_calls"] = max(0, 24 - parent.total_calls)
                     self._send_json(200, obs_payload)
                     return
                 if path == "/api/state":
@@ -180,6 +182,9 @@ class _MockSimServer:
                             "arm_cmd_xyz": list(parent.arm_xyz),
                             "arm_actual_xyz": actual,
                             "attached_block": "red_block",
+                            "total_calls": parent.total_calls,
+                            "max_calls": 24,
+                            "remaining_calls": max(0, 24 - parent.total_calls),
                         },
                     )
                     return
@@ -207,6 +212,9 @@ class _MockSimServer:
                             "wz": body.get("wz", 0.0),
                             "ttl_s": body.get("ttl_s", 0.0),
                             "odom": {"x": 0.2, "y": 0.0, "yaw": 0.0},
+                            "total_calls": parent.total_calls,
+                            "max_calls": 24,
+                            "remaining_calls": max(0, 24 - parent.total_calls),
                         },
                     )
                     return
@@ -231,6 +239,9 @@ class _MockSimServer:
                             "pump_on": parent.pump_on,
                             "attached_block": "red_block" if parent.pump_on else None,
                             "vacuum_sealed": parent.pump_on,
+                            "total_calls": parent.total_calls,
+                            "max_calls": 24,
+                            "remaining_calls": max(0, 24 - parent.total_calls),
                         },
                     )
                     return
@@ -325,11 +336,15 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
                         "sim_time_s",
                         "action_count",
                         "total_calls",
+                        "max_calls",
+                        "remaining_calls",
                         "stalled",
                     },
                 )
                 self.assertEqual(d1["arm_xyz"], [248.0, -5.0, 82.0])
                 self.assertEqual(d1["total_calls"], 4)
+                self.assertEqual(d1["max_calls"], 24)
+                self.assertEqual(d1["remaining_calls"], 20)
                 self.assertTrue(Path(d1["image_path"]).is_file())
                 self.assertEqual(Path(d1["image_path"]).name, "obs_0001.png")
                 self.assertEqual(Path(d1["image_path"]).read_bytes(), FAKE_PNG)
@@ -377,8 +392,13 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
             r_ok = self._run_cli("move", "245", "-15", "60", url=url)
             self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
             d_ok = json.loads(r_ok.stdout)
-            self.assertEqual(set(d_ok.keys()), {"ok", "arrived", "stalled", "arm_xyz"})
+            self.assertEqual(
+                set(d_ok.keys()),
+                {"ok", "arrived", "stalled", "arm_xyz", "total_calls", "max_calls", "remaining_calls"},
+            )
             self.assertEqual(d_ok["arm_xyz"], [245.0, -15.0, 60.0])
+            self.assertEqual(d_ok["max_calls"], 24)
+            self.assertEqual(d_ok["remaining_calls"], 20)
             self.assertNotIn("attached_block", r_ok.stdout)
 
             # Out-of-bounds moves MUST fail locally with zero HTTP requests
@@ -406,7 +426,19 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
             r_lin = self._run_cli("drive", "lin", "0.2", "0.08", url=url)
             self.assertEqual(r_lin.returncode, 0, r_lin.stderr)
             d_lin = json.loads(r_lin.stdout)
-            self.assertEqual(d_lin, {"ok": True, "mode": "lin", "vx": 0.2, "wz": 0.0, "dur": 0.08})
+            self.assertEqual(
+                d_lin,
+                {
+                    "ok": True,
+                    "mode": "lin",
+                    "vx": 0.2,
+                    "wz": 0.0,
+                    "dur": 0.08,
+                    "total_calls": 4,
+                    "max_calls": 24,
+                    "remaining_calls": 20,
+                },
+            )
             self.assertNotIn("odom", r_lin.stdout)
 
             obs_reqs = [p for (_m, p, _b) in sim.requests if p in ("/api/agent/observation", "/api/state")]
@@ -421,12 +453,36 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
             r_ang = self._run_cli("drive", "ang", "-0.8", "0.06", url=url)
             self.assertEqual(r_ang.returncode, 0, r_ang.stderr)
             d_ang = json.loads(r_ang.stdout)
-            self.assertEqual(d_ang, {"ok": True, "mode": "ang", "vx": 0.0, "wz": -0.8, "dur": 0.06})
+            self.assertEqual(
+                d_ang,
+                {
+                    "ok": True,
+                    "mode": "ang",
+                    "vx": 0.0,
+                    "wz": -0.8,
+                    "dur": 0.06,
+                    "total_calls": 4,
+                    "max_calls": 24,
+                    "remaining_calls": 20,
+                },
+            )
 
             r_arc = self._run_cli("drive", "arc", "0.12", "-0.5", "0.06", url=url)
             self.assertEqual(r_arc.returncode, 0, r_arc.stderr)
             d_arc = json.loads(r_arc.stdout)
-            self.assertEqual(d_arc, {"ok": True, "mode": "arc", "vx": 0.12, "wz": -0.5, "dur": 0.06})
+            self.assertEqual(
+                d_arc,
+                {
+                    "ok": True,
+                    "mode": "arc",
+                    "vx": 0.12,
+                    "wz": -0.5,
+                    "dur": 0.06,
+                    "total_calls": 4,
+                    "max_calls": 24,
+                    "remaining_calls": 20,
+                },
+            )
 
             obs_reqs_all = [p for (_m, p, _b) in sim.requests if p in ("/api/agent/observation", "/api/state")]
             self.assertEqual(obs_reqs_all, [])
@@ -456,13 +512,19 @@ class CarCtlMinimalBenchmarkTests(unittest.TestCase):
             r_on = self._run_cli("pump", "on", url=url)
             self.assertEqual(r_on.returncode, 0, r_on.stderr)
             d_on = json.loads(r_on.stdout)
-            self.assertEqual(d_on, {"ok": True, "pump_on": True})
+            self.assertEqual(
+                d_on,
+                {"ok": True, "pump_on": True, "total_calls": 4, "max_calls": 24, "remaining_calls": 20},
+            )
             self.assertNotIn("attached_block", r_on.stdout)
             self.assertNotIn("vacuum_sealed", r_on.stdout)
 
             r_off = self._run_cli("pump", "off", url=url)
             self.assertEqual(r_off.returncode, 0, r_off.stderr)
-            self.assertEqual(json.loads(r_off.stdout), {"ok": True, "pump_on": False})
+            self.assertEqual(
+                json.loads(r_off.stdout),
+                {"ok": True, "pump_on": False, "total_calls": 4, "max_calls": 24, "remaining_calls": 20},
+            )
 
             sim.requests.clear()
             r_stop = self._run_cli("stop", url=url)

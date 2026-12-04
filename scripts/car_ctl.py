@@ -147,6 +147,17 @@ def _emit_terminated(data):
     )
 
 
+def _attach_budget(payload, raw):
+    """Copy non-sensitive call-budget counters when provided by the simulator."""
+    if not isinstance(raw, dict):
+        return payload
+    for key in ("total_calls", "max_calls", "remaining_calls"):
+        val = _opt_int(raw, key)
+        if val is not None:
+            payload[key] = val
+    return payload
+
+
 def _filter_telemetry(raw):
     """Strict whitelist filter: never leak ground truth or vacuum sensor fields."""
     if not isinstance(raw, dict):
@@ -160,10 +171,7 @@ def _filter_telemetry(raw):
         "action_count": _opt_int(raw, "action_count"),
         "stalled": bool(raw.get("stalled", False)),
     }
-    total_calls = _opt_int(raw, "total_calls")
-    if total_calls is not None:
-        out["total_calls"] = total_calls
-    return out
+    return _attach_budget(out, raw)
 
 
 def _fetch_telemetry(base_url, timeout=5.0):
@@ -256,8 +264,7 @@ def cmd_observe(base_url, out_arg=None):
         "action_count": telemetry["action_count"],
         "stalled": telemetry["stalled"],
     }
-    if "total_calls" in telemetry:
-        payload["total_calls"] = telemetry["total_calls"]
+    _attach_budget(payload, telemetry)
     return _emit(payload, rc=0)
 
 
@@ -292,6 +299,7 @@ def cmd_move(base_url, x, y, z):
         "stalled": bool(data.get("stalled", False)),
         "arm_xyz": arm_xyz,
     }
+    _attach_budget(payload, data)
     return _emit(payload, rc=0 if payload["ok"] else 1)
 
 
@@ -350,16 +358,15 @@ def cmd_drive(base_url, mode, params):
         except Exception:
             pass
 
-    return _emit(
-        {
-            "ok": True,
-            "mode": mode,
-            "vx": vx,
-            "wz": wz,
-            "dur": dur,
-        },
-        rc=0,
-    )
+    payload = {
+        "ok": True,
+        "mode": mode,
+        "vx": vx,
+        "wz": wz,
+        "dur": dur,
+    }
+    _attach_budget(payload, data)
+    return _emit(payload, rc=0)
 
 
 def cmd_pump(base_url, state_str):
@@ -379,13 +386,12 @@ def cmd_pump(base_url, state_str):
     if status != 200 or not isinstance(data, dict):
         return _emit({"ok": False, "error": f"POST /api/pump failed with HTTP {status}"}, rc=1)
     # Strictly filter out attached_block or any vacuum feedback fields
-    return _emit(
-        {
-            "ok": bool(data.get("ok", True)),
-            "pump_on": bool(data.get("pump_on", on_flag)),
-        },
-        rc=0 if bool(data.get("ok", True)) else 1,
-    )
+    payload = {
+        "ok": bool(data.get("ok", True)),
+        "pump_on": bool(data.get("pump_on", on_flag)),
+    }
+    _attach_budget(payload, data)
+    return _emit(payload, rc=0 if payload["ok"] else 1)
 
 
 def cmd_stop(base_url):
