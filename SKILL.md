@@ -9,11 +9,12 @@ This skill provides only low-level observation and actuation primitives for the 
 
 ## 1. Robot Physics & Coordinate Reference
 
-- **Camera**: Front-mounted camera tilted downward by ~30°, outputting `640×480` first-person RGB images (`PNG`).
+- **Camera**: Front-mounted camera tilted downward by ~24°, outputting `640×480` first-person RGB images (`PNG`).
+- **Front Ultrasonic Sensor** (`ultrasonic_m`): Forward-facing rangefinder on the front bumper, reporting distance in meters to the nearest object ahead (blocks, bowls, or walls; `~0.02` to `4.0` m).
 - **Open-Loop Servo Arm** (`move <x> <y> <z>`):
   - `+X`: forward, valid range `150` to `300` (front-center workspace sweet spot is around `X ≈ 250, Y ≈ 0`).
   - `+Y`: left, valid range `-40` to `40`.
-  - `+Z`: up, valid range `0` to `140` (approximately `1.6 mm` per unit).
+  - `+Z`: up, valid range `0` to `140` (`Z ≈ 4` is tabletop height; approximately `1.6 mm` per unit).
   - The arm uses open-loop position servos with **no tactile or force sensor** on blocks (`arm_xyz` reports commanded coordinates). Over-pressing too deep can push or tip blocks away and prevent suction.
 - **Chassis Motion** (`drive <lin|ang|arc> ...`):
   - `lin > 0` drives forward, `lin < 0` drives backward (`|lin| <= 0.25` m/s).
@@ -74,7 +75,7 @@ python scripts/car_ctl.py stop
 Episodes are scored strictly (`100` on pass, `0` on failure), with efficiency weighted by fewer calls (`SPL`). Triggering **any** of the following immediately locks score to `0` and terminates the episode (`HTTP 409`, `terminated: true`, `stop_now: true`, exit code `3`) — **stop immediately and do NOT call any more tools**:
 
 1. **`BUDGET_EXCEEDED` / `TIMEOUT`**: Exceeding `max_calls` (`observe`/`move`/`drive`/`pump`) or `max_wall_s`.
-2. **`CHASSIS_BLOCK_COLLISION`**: Driving the robot chassis into any tabletop block (keep chassis clear and reach with the arm).
+2. **`CHASSIS_BLOCK_COLLISION`**: Ramming a tabletop block with the robot chassis so it tips `> 25°` or is pushed `> 80 mm` (light grazes do not immediately terminate, but disturb the block and cost recovery steps).
 3. **`CONTAINER_DISTURBED`**: Displacing a target bowl `> 35 mm` or tilting it `> 18°`.
 4. **`WRONG_OBJECT_GRASPED`**: Lifting a non-target/distractor block `>= 25 mm` above the tabletop.
 5. **`BASE_BLOCK_KNOCKED`**: Tipping or displacing the base block `> 40 mm` in stacking tasks.
